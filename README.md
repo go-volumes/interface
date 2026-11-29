@@ -33,6 +33,31 @@ satisfies it **verbatim**.
 - **`ReadOnly`** — the read-only subset (a read-only file, a squashfs/iso9660
   blob, a read-only NBD export, an OCI image). Any `Device` also satisfies it.
 
+### Borrowed: a device on loan
+
+```go
+// Borrowed may be read, written and synced by its holder, never closed:
+// the lender owns the lifetime.
+type Borrowed interface {
+	io.ReaderAt
+	io.WriterAt
+	Size() (int64, error)
+	Sync() error
+}
+```
+
+A library that serves a volume another component owns (an unlocked encrypted
+container whose plaintext must stay in its process, a pooled volume) takes a
+`Borrowed`, so it cannot close the device and the owner stays the authority
+over the stop order (unmount, server stop, filesystem close, then the owner
+commits and releases). Every `Device` already has this method set;
+`volume.Lend(d)` returns it as a type without `Close`, and `volume.File(f)`
+lends an `*os.File`. Concurrency follows
+[`io.ReaderAt`](https://pkg.go.dev/io#ReaderAt) and
+[`io.WriterAt`](https://pkg.go.dev/io#WriterAt): parallel `ReadAt`, and
+parallel `WriteAt` on non-overlapping ranges. `Sync` may be expensive; call it
+when a client asked for durability.
+
 ### Optional capabilities
 
 A consumer type-asserts for these and degrades gracefully when a device does not
